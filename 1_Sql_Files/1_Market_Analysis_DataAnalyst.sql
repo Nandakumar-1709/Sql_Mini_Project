@@ -1,22 +1,39 @@
-/* ==========================================================================
-   PROJECT : Company salary vs country salary benchmark (by job role)
-   GOAL    : For each country + job role, show which companies pay
-             below, within, or above the typical market range, so a job
-             seeker knows which companies to target.
+/*
+============================================================================================
 
-   FLOW    : filters  ->  country_role_stats  ->  company_role_salary
-             ->  final SELECT (joins the two CTEs, applies filters)
+        PROJECT : Company Salary vs. Country Salary Benchmark (by Job Role)
+        GOAL    : Identify whether companies pay below, within, or above the market 
+                  average for a given job role and country, helping job seekers target 
+                  higher-paying employers.
 
-   HOW TO USE: edit only the 'filters' block below, then run the query.
-   ========================================================================== */
+        Target Country : India 
+        Target Role Pattern : Data Analyst (includes Senior, Associate, Lead, etc.)
+
+        QUESTION: As a job seeker, which companies should I target to land a job with 
+                  a higher salary?
+
+        METHODOLOGY:
+            1. Calculate the mean average salary for each job role by country.
+            2. Compare individual company salaries against the country's mean salary 
+               to categorize compensation (Below, Within, or Above Market Range).
+            3. Generate actionable insights on top-paying companies for job seekers.
+
+        QUERY FLOW:
+            filters -> country_role_stats -> company_role_salary -> final SELECT
+            (Joins the CTEs and applies target filters)
+
+        USAGE   : Edit parameters inside the 'filters' CTE, then run the script.
+        
+============================================================================================
+*/
 
 
 -- STEP 0: SETTINGS PANEL (one row; the final WHERE clause reads these)
 WITH filters AS (
     SELECT
-        NULL::text AS f_country,   -- 'India' to filter; NULL = all countries
-        NULL::text AS f_title,     -- 'Data Analyst' to filter; NULL = all roles
-        1          AS min_jobs     -- min postings per company; 1 = hide nothing
+        'India' AS f_country,       -- 'India' to filter; NULL::text = all countries
+        'Data Analyst' AS f_title,    -- Substring to filter (catches Senior Data Analyst, Associate Data Analyst, etc.)
+        1      AS min_jobs     -- min postings per company; 1 = hide nothing
 ),
 
 
@@ -63,7 +80,6 @@ company_role_salary AS (
 
 
 -- STEP 3: FINAL RESULT (user-friendly view)
--- Commented-out columns are still calculated above; remove the "--" to show them.
 SELECT 
     -- ---- Shown by default ----
     c.job_country AS country,
@@ -79,7 +95,7 @@ SELECT
     CASE
         WHEN c.median_salary < s.q1 THEN 'Lower Than Country Standard'   -- below 25th pct
         WHEN c.median_salary > s.q3 THEN 'Higher Than Country Standard'  -- above 75th pct
-        ELSE 'Country Standard'                                          -- in between
+        ELSE 'Country Standard'                                         -- in between
     END AS salary_category,
 
     -- Trust label: companies with very few postings are unreliable
@@ -95,8 +111,8 @@ SELECT
     -- , ROUND(s.median_salary::numeric, 2) AS country_median_salary  -- country median
     -- , ROUND(s.q1::numeric, 2) AS country_q1                        -- country low-end benchmark
     -- , ROUND(s.q3::numeric, 2) AS country_q3                        -- country high-end benchmark
-    -- , ROUND(s.iqr::numeric, 2) AS country_iqr                      -- country spread
-
+    -- , ROUND(s.iqr::numeric, 2) AS country_iqr 
+    
 FROM company_role_salary AS c
 
 -- Match each company row to its country + role benchmark
@@ -107,12 +123,12 @@ INNER JOIN country_role_stats AS s
 -- Copy the single settings row onto every result row so WHERE can use it
 CROSS JOIN filters AS f
 
--- FILTERS: "no filter set (NULL) OR row matches"
+-- FILTERS: Updated to use ILIKE for partial/substring matching
 WHERE (f.f_country IS NULL OR c.job_country = f.f_country)
-  AND (f.f_title   IS NULL OR c.job_title   = f.f_title)
+  AND (f.f_title   IS NULL OR c.job_title   ILIKE '%' || f.f_title || '%')
   AND c.company_job_count >= f.min_jobs
 
 -- Group by country, highest-paying companies first
 ORDER BY 
     c.job_country,
-    c.median_salary DESC;
+    c.median_salary - s.median_salary DESC;
